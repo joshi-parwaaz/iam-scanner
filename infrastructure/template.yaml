@@ -1,0 +1,283 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  IAM Least Privilege Scanner - Serverless security analysis platform.
+  Uses AssumeRole-only authentication. Free-tier safe.
+
+Globals:
+  Function:
+    Runtime: python3.11
+    MemorySize: 512
+    Environment:
+      Variables:
+        DYNAMODB_TABLE: !Ref ScanResultsTable
+        SQS_QUEUE_URL: !Ref ScanQueue
+        POWERTOOLS_SERVICE_NAME: iam-scanner
+        LOG_LEVEL: INFO
+
+Parameters:
+  Environment:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, prod]
+  FrontendOrigin:
+    Type: String
+    Default: "*"
+    Description: "CORS origin for API Gateway (set to your S3 website URL in prod)"
+
+Resources:
+  # ─────────────────────────────────────────────
+  # DynamoDB: Scan Results Storage
+  # ─────────────────────────────────────────────
+  ScanResultsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "iam-scanner-results-${Environment}"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false  # Cost: free tier
+      AttributeDefinitions:
+        - AttributeName: scanId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+        - AttributeName: accountId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: scanId
+          KeyType: HASH
+        - AttributeName: createdAt
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: AccountIndex
+          KeySchema:
+            - AttributeName: accountId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true  # Auto-expire scans after 30 days
+
+  # ─────────────────────────────────────────────
+  # SQS: Async Scan Queue
+  # ─────────────────────────────────────────────
+  ScanQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "iam-scanner-queue-${Environment}"
+      VisibilityTimeout: 900  # 15 min (Lambda max timeout)
+      MessageRetentionPeriod: 86400  # 1 day
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ScanDLQ.Arn
+        maxReceiveCount: 3
+
+  ScanDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "iam-scanner-dlq-${Environment}"
+      MessageRetentionPeriod: 604800  # 7 days
+
+  # ─────────────────────────────────────────────
+  # IAM: Orchestrator Lambda Role
+  # ─────────────────────────────────────────────
+  OrchestratorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "iam-scanner-orchestrator-${Environment}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: OrchestratorPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                Resource: !GetAtt ScanQueue.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:Query
+                  - dynamodb:UpdateItem
+                Resource:
+                  - !GetAtt ScanResultsTable.Arn
+                  - !Sub "${ScanResultsTable.Arn}/index/*"
+
+  # ─────────────────────────────────────────────
+  # IAM: Worker Lambda Role
+  # ─────────────────────────────────────────────
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "iam-scanner-worker-${Environment}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: WorkerPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                Resource: !GetAtt ScanQueue.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:GetItem
+                Resource: !GetAtt ScanResultsTable.Arn
+              # AssumeRole into target accounts (scoped by naming convention)
+              - Effect: Allow
+                Action:
+                  - sts:AssumeRole
+                Resource: "arn:aws:iam::*:role/ReadOnlyAuditRole"
+
+  # ─────────────────────────────────────────────
+  # Lambda: Orchestrator
+  # ─────────────────────────────────────────────
+  OrchestratorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "iam-scanner-orchestrator-${Environment}"
+      CodeUri: ../lambdas/orchestrator/
+      Handler: index.handler
+      Role: !GetAtt OrchestratorRole.Arn
+      Timeout: 30
+      Events:
+        ApiSubmitScan:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ScannerApi
+            Path: /scans
+            Method: POST
+        ApiGetScan:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ScannerApi
+            Path: /scans/{scanId}
+            Method: GET
+        ApiListScans:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ScannerApi
+            Path: /scans
+            Method: GET
+
+  # ─────────────────────────────────────────────
+  # Lambda: Worker
+  # ─────────────────────────────────────────────
+  WorkerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "iam-scanner-worker-${Environment}"
+      CodeUri: ../lambdas/worker/
+      Handler: index.handler
+      Role: !GetAtt WorkerRole.Arn
+      Timeout: 900  # 15 minutes for large accounts
+      # ReservedConcurrentExecutions: 5  # Limit parallel scans
+      Events:
+        SQSTrigger:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt ScanQueue.Arn
+            BatchSize: 1  # One scan job per invocation
+
+  # ─────────────────────────────────────────────
+  # API Gateway
+  # ─────────────────────────────────────────────
+  ScannerApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub "iam-scanner-api-${Environment}"
+      StageName: !Ref Environment
+      Cors:
+        AllowMethods: "'GET,POST,OPTIONS'"
+        AllowHeaders: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key'"
+        AllowOrigin: !Sub "'${FrontendOrigin}'"
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingBurstLimit: 50
+          ThrottlingRateLimit: 100
+
+  # ─────────────────────────────────────────────
+  # S3: Frontend Hosting
+  # ─────────────────────────────────────────────
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "iam-scanner-frontend-${AWS::AccountId}-${Environment}"
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+
+Outputs:
+  ApiEndpoint:
+    Description: "API Gateway endpoint URL"
+    Value: !Sub "https://${ScannerApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+    Export:
+      Name: !Sub "iam-scanner-api-url-${Environment}"
+
+  FrontendBucketName:
+    Description: "S3 bucket for frontend hosting"
+    Value: !Ref FrontendBucket
+    Export:
+      Name: !Sub "iam-scanner-frontend-bucket-${Environment}"
+
+  FrontendWebsiteUrl:
+    Description: "Frontend website URL"
+    Value: !Sub "http://${FrontendBucket}.s3-website-${AWS::Region}.amazonaws.com"
+
+  DynamoDBTableName:
+    Description: "DynamoDB table name"
+    Value: !Ref ScanResultsTable
+
+  ScanQueueUrl:
+    Description: "SQS queue URL"
+    Value: !Ref ScanQueue
+
+  WorkerRoleArn:
+    Description: "Worker Lambda role ARN (use in target account trust policies)"
+    Value: !GetAtt WorkerRole.Arn
+    Export:
+      Name: !Sub "iam-scanner-worker-role-${Environment}"

@@ -1,0 +1,29 @@
+# --- AWS & Deployment ---
+.aws-sam/
+samconfig.toml
+# If you ever create local environment files
+.env
+.env.*
+# Exclude actual scan reports if you download them to this folder
+scan-*.json
+
+# --- Python (Lambdas) ---
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+env/
+venv/
+.env/
+
+# --- Operating System ---
+.DS_Store
+Thumbs.db
+
+# --- Editor/IDE ---
+.vscode/
+.idea/
+*.swp
+
+**/vendor/

@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IAM Scanner — Least Privilege Analysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #0f1117;
+    --surface2: #161b24;
+    --surface3: #1c2333;
+    --border: #21293a;
+    --border2: #2d3748;
+    --text: #e2e8f0;
+    --muted: #718096;
+    --accent: #38bdf8;
+    --accent-dim: #0c4a6e;
+    --critical: #ef4444;
+    --critical-bg: #450a0a;
+    --critical-border: #7f1d1d;
+    --high: #f97316;
+    --high-bg: #431407;
+    --high-border: #7c2d12;
+    --medium: #eab308;
+    --medium-bg: #422006;
+    --medium-border: #713f12;
+    --low: #22c55e;
+    --low-bg: #052e16;
+    --low-border: #14532d;
+    --none: #475569;
+    --font-mono: 'IBM Plex Mono', monospace;
+    --font-sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.03) 2px,
+      rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  .app { display: flex; flex-direction: column; min-height: 100vh; }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+  }
+
+  .logo-icon {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, var(--accent) 0%, #0ea5e9 100%);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+
+  .header-right { display: flex; align-items: center; gap: 12px; }
+
+  .nav-btn {
+    background: none;
+    border: 1px solid var(--border2);
+    color: var(--muted);
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .nav-btn:hover, .nav-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(56, 189, 248, 0.06);
+  }
+
+  .download-btn {
+    background: none;
+    border: 1px solid var(--border2);
+    color: var(--muted);
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .download-btn:hover {
+    border-color: var(--low-border);
+    color: var(--low);
+    background: rgba(34, 197, 94, 0.06);
+  }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 0;
+    height: calc(100vh - 57px);
+    overflow: hidden;
+  }
+
+  .sidebar {
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sidebar-section {
+    padding: 20px 16px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .scan-form { display: flex; flex-direction: column; gap: 10px; }
+
+  .form-field { display: flex; flex-direction: column; gap: 4px; }
+
+  .form-label { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+
+  .form-input {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    padding: 7px 10px;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.15s;
+    width: 100%;
+  }
+  .form-input:focus { border-color: var(--accent); }
+  .form-input::placeholder { color: var(--muted); opacity: 0.6; }
+
+  .scan-btn {
+    background: var(--accent);
+    color: #0a0c10;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.04em;
+  }
+  .scan-btn:hover { background: #7dd3fc; }
+  .scan-btn:disabled { background: var(--border2); color: var(--muted); cursor: not-allowed; }
+
+  .scan-list { display: flex; flex-direction: column; }
+
+  .scan-item {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.12s;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .scan-item:hover { background: var(--surface2); }
+  .scan-item.selected { background: rgba(56,189,248,0.06); border-left: 2px solid var(--accent); }
+
+  .scan-item-header { display: flex; align-items: center; justify-content: space-between; }
+
+  .scan-item-account { font-family: var(--font-mono); font-size: 12px; font-weight: 500; color: var(--text); }
+  .scan-item-time { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
+  .scan-item-label { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .content { overflow-y: auto; padding: 24px; background: var(--bg); }
+
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 16px;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .empty-icon { font-size: 48px; opacity: 0.4; }
+
+  .empty-title { font-family: var(--font-mono); font-size: 14px; color: var(--text); opacity: 0.6; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+  }
+  .badge.CRITICAL { background: var(--critical-bg); color: var(--critical); border: 1px solid var(--critical-border); }
+  .badge.HIGH { background: var(--high-bg); color: var(--high); border: 1px solid var(--high-border); }
+  .badge.MEDIUM { background: var(--medium-bg); color: var(--medium); border: 1px solid var(--medium-border); }
+  .badge.LOW { background: var(--low-bg); color: var(--low); border: 1px solid var(--low-border); }
+  .badge.NONE { background: var(--surface2); color: var(--muted); border: 1px solid var(--border2); }
+  .badge.QUEUED, .badge.RUNNING { background: rgba(56,189,248,0.08); color: var(--accent); border: 1px solid var(--accent-dim); }
+  .badge.COMPLETED { background: var(--low-bg); color: var(--low); border: 1px solid var(--low-border); }
+  .badge.FAILED { background: var(--critical-bg); color: var(--critical); border: 1px solid var(--critical-border); }
+
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .status-dot.pulse { animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .section-title {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    margin-top: 24px;
+  }
+  .section-title:first-child { margin-top: 0; }
+
+  .summary-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+
+  .summary-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color 0.15s;
+  }
+  .summary-card:hover { border-color: var(--border2); }
+  .summary-card.critical { border-color: var(--critical-border); background: var(--critical-bg); }
+  .summary-card.high { border-color: var(--high-border); background: var(--high-bg); }
+  .summary-card.medium { border-color: var(--medium-border); background: var(--medium-bg); }
+  .summary-card.low { border-color: var(--low-border); background: var(--low-bg); }
+
+  .card-value { font-family: var(--font-mono); font-size: 28px; font-weight: 600; line-height: 1; }
+  .card-value.critical { color: var(--critical); }
+  .card-value.high { color: var(--high); }
+  .card-value.medium { color: var(--medium); }
+  .card-value.low { color: var(--low); }
+  .card-value.accent { color: var(--accent); }
+  .card-value.muted { color: var(--muted); }
+
+  .card-label { font-size: 11px; color: var(--muted); letter-spacing: 0.04em; }
+
+  .findings-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+
+  .filter-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+
+  .filter-btn {
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    color: var(--muted);
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  .filter-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .filter-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,0.08); }
+
+  .principal-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+
+  .principal-table th {
+    text-align: left;
+    padding: 8px 12px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .principal-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .principal-table tr:hover td { background: var(--surface); }
+  .principal-table tr.clickable { cursor: pointer; }
+
+  .principal-name { font-family: var(--font-mono); font-size: 12px; color: var(--text); }
+  .principal-arn { font-family: var(--font-mono); font-size: 10px; color: var(--muted); margin-top: 2px; word-break: break-all; }
+
+  .type-badge {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    color: var(--muted);
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .risk-bar { display: flex; align-items: center; gap: 8px; }
+
+  .risk-bar-track {
+    flex: 1;
+    height: 4px;
+    background: var(--surface3);
+    border-radius: 2px;
+    overflow: hidden;
+    min-width: 60px;
+  }
+
+  .risk-bar-fill { height: 100%; border-radius: 2px; transition: width 0.3s ease; }
+  .risk-bar-fill.CRITICAL { background: var(--critical); }
+  .risk-bar-fill.HIGH { background: var(--high); }
+  .risk-bar-fill.MEDIUM { background: var(--medium); }
+  .risk-bar-fill.LOW { background: var(--low); }
+  .risk-bar-fill.NONE { background: var(--none); }
+
+  .detail-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    margin-top: 16px;
+  }
+
+  .detail-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; gap: 12px; }
+  .detail-name { font-family: var(--font-mono); font-size: 16px; font-weight: 600; color: var(--text); }
+
+  .close-btn {
+    background: none;
+    border: 1px solid var(--border2);
+    color: var(--muted);
+    width: 28px; height: 28px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.12s;
+  }
+  .close-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .finding-list { display: flex; flex-direction: column; gap: 8px; }
+
+  .finding-item {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .finding-item.CRITICAL { border-left: 3px solid var(--critical); }
+  .finding-item.HIGH { border-left: 3px solid var(--high); }
+  .finding-item.MEDIUM { border-left: 3px solid var(--medium); }
+  .finding-item.LOW { border-left: 3px solid var(--low); }
+
+  .finding-title {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .finding-desc { font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+  .finding-remediation {
+    font-size: 11px;
+    color: var(--accent);
+    opacity: 0.8;
+    padding: 6px 10px;
+    background: rgba(56,189,248,0.05);
+    border-radius: 4px;
+    border: 1px solid rgba(56,189,248,0.12);
+    line-height: 1.5;
+  }
+  .finding-remediation::before { content: '→ '; font-weight: 600; }
+
+  .escalation-item {
+    background: var(--critical-bg);
+    border: 1px solid var(--critical-border);
+    border-radius: 6px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .escalation-id { font-family: var(--font-mono); font-size: 10px; color: var(--critical); opacity: 0.7; }
+  .escalation-name { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--critical); }
+
+  .spinner {
+    display: inline-block;
+    width: 16px; height: 16px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 48px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+
+  .error-box {
+    background: var(--critical-bg);
+    border: 1px solid var(--critical-border);
+    border-radius: 6px;
+    padding: 14px 16px;
+    color: var(--critical);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    margin-bottom: 16px;
+  }
+
+  .scan-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .scan-title { font-family: var(--font-mono); font-size: 18px; font-weight: 600; color: var(--text); }
+
+  .scan-meta { display: flex; gap: 16px; margin-top: 4px; flex-wrap: wrap; }
+
+  .meta-item { font-family: var(--font-mono); font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .meta-value { color: var(--text); }
+
+  .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+
+  .tab {
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 10px 16px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    margin-bottom: -1px;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .config-box { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+  .config-title { font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 16px; }
+  .config-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .api-url-input { font-size: 11px; padding: 6px 10px; }
+  .config-note { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+
+  .code-block {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 5px;
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin-top: 8px;
+    line-height: 1.6;
+  }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .sidebar { max-height: 300px; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🔍</div>
+      IAM_SCANNER
+    </div>
+    <div class="header-right">
+      <button class="nav-btn active" onclick="showView('dashboard')" id="nav-dashboard">Dashboard</button>
+      <button class="nav-btn" onclick="showView('setup')" id="nav-setup">Setup</button>
+    </div>
+  </header>
+
+  <main>
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">New Scan</div>
+        <div class="scan-form">
+          <div class="form-field">
+            <label class="form-label">Account ID</label>
+            <input type="text" class="form-input" id="input-account-id"
+              placeholder="123456789012" maxlength="12">
+          </div>
+          <div class="form-field">
+            <label class="form-label">Role Name</label>
+            <input type="text" class="form-input" id="input-role-name"
+              value="ReadOnlyAuditRole" placeholder="ReadOnlyAuditRole">
+          </div>
+          <div class="form-field">
+            <label class="form-label">Label (optional)</label>
+            <input type="text" class="form-input" id="input-label"
+              placeholder="Production account">
+          </div>
+          <button class="scan-btn" id="submit-btn" onclick="submitScan()">
+            ▶ Start Scan
+          </button>
+          <div id="submit-error" class="error-box" style="display:none;"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Recent Scans</div>
+      </div>
+      <div class="scan-list" id="scan-list">
+        <div style="padding: 16px; color: var(--muted); font-size: 12px; font-family: var(--font-mono);">
+          No scans yet
+        </div>
+      </div>
+    </aside>
+
+    <!-- Dashboard view -->
+    <div class="content" id="view-dashboard">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-icon">🛡️</div>
+        <div class="empty-title">No scan selected</div>
+        <div style="font-size: 12px; max-width: 280px; color: var(--muted);">
+          Submit a scan job using the form on the left, or select a previous scan to view results.
+        </div>
+      </div>
+      <div id="scan-content" style="display:none;"></div>
+    </div>
+
+    <!-- Setup view -->
+    <div class="content" id="view-setup" style="display:none;">
+      <div class="config-box">
+        <div class="config-title">⚙️ Scanner Configuration</div>
+        <div class="config-grid">
+          <div class="form-field" style="grid-column: 1 / -1;">
+            <label class="form-label">API Gateway Endpoint</label>
+            <input type="text" class="form-input api-url-input" id="api-url-input"
+              placeholder="https://xxxxxx.execute-api.us-east-1.amazonaws.com/prod"
+              oninput="saveApiUrl(this.value)">
+            <div class="config-note">
+              Enter your deployed API Gateway URL. Get it from CloudFormation outputs after running <code>deploy.sh</code>.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="config-box">
+        <div class="config-title">🚀 Deployment Instructions</div>
+        <div class="config-note" style="margin-bottom: 12px;"><strong>Step 1:</strong> Deploy the scanner infrastructure in your scanner AWS account:</div>
+        <div class="code-block">cd infrastructure
+./deploy.sh</div>
+        <div class="config-note" style="margin-top: 16px; margin-bottom: 12px;"><strong>Step 2:</strong> In each account you want to scan, deploy the audit role:</div>
+        <div class="code-block">cd scripts
+./deploy-target-role.sh &lt;YOUR_SCANNER_ACCOUNT_ID&gt;</div>
+        <div class="config-note" style="margin-top: 16px; margin-bottom: 12px;"><strong>Step 3:</strong> Copy the API Gateway URL from CloudFormation outputs into the field above.</div>
+        <div class="config-note" style="margin-top: 16px; margin-bottom: 12px;"><strong>Step 4:</strong> Submit your first scan using the sidebar form!</div>
+      </div>
+
+      <div class="config-box">
+        <div class="config-title">🔒 Security Model</div>
+        <div class="config-note">
+          This scanner uses <strong>STS AssumeRole exclusively</strong> — no access keys are stored anywhere.
+          <br><br>
+          The <code>ReadOnlyAuditRole</code> in your target account has only read permissions and explicitly
+          denies all write operations. Temporary credentials expire after 1 hour.
+          <br><br>
+          The worker Lambda is granted only <code>sts:AssumeRole</code> on roles named
+          <code>ReadOnlyAuditRole</code> across any account — no other permissions to target accounts.
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────
+let API_URL      = localStorage.getItem('iam_scanner_api_url') || '';
+let scanHistory  = JSON.parse(localStorage.getItem('iam_scanner_history') || '[]');
+let selectedScanId   = null;
+let activeTab        = 'summary';
+let principalFilter  = 'ALL';
+let selectedPrincipal = null;
+
+// ── Polling state ──────────────────────────────
+// Only one poll loop ever runs at a time.
+// scanDataCache holds the latest API response for the selected scan.
+// UI interactions (tab switch, filter, drill-down) read from cache and
+// call renderScan() directly — they never trigger a new fetch.
+let pollInterval  = null;
+let scanDataCache = {};   // { [scanId]: scanObject }
+
+// ─────────────────────────────────────────────
+// Init
+// ─────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('api-url-input').value = API_URL;
+  renderScanList();
+  if (scanHistory.length > 0) {
+    selectScan(scanHistory[0].scanId);
+  }
+});
+
+// ─────────────────────────────────────────────
+// Views
+// ─────────────────────────────────────────────
+function showView(name) {
+  document.getElementById('view-dashboard').style.display = name === 'dashboard' ? 'block' : 'none';
+  document.getElementById('view-setup').style.display    = name === 'setup'     ? 'block' : 'none';
+  document.getElementById('nav-dashboard').classList.toggle('active', name === 'dashboard');
+  document.getElementById('nav-setup').classList.toggle('active',     name === 'setup');
+}
+
+function saveApiUrl(val) {
+  API_URL = val.trim();
+  localStorage.setItem('iam_scanner_api_url', API_URL);
+}
+
+// ─────────────────────────────────────────────
+// Scan submission
+// ─────────────────────────────────────────────
+async function submitScan() {
+  const accountId = document.getElementById('input-account-id').value.trim();
+  const roleName  = document.getElementById('input-role-name').value.trim() || 'ReadOnlyAuditRole';
+  const label     = document.getElementById('input-label').value.trim();
+  const btn       = document.getElementById('submit-btn');
+
+  document.getElementById('submit-error').style.display = 'none';
+
+  if (!accountId || !/^\d{12}$/.test(accountId)) {
+    showSubmitError('Account ID must be exactly 12 digits'); return;
+  }
+  if (!API_URL) {
+    showSubmitError('API URL not configured. Go to Setup to enter your API Gateway URL.'); return;
+  }
+
+  btn.disabled    = true;
+  btn.textContent = '⏳ Submitting...';
+
+  try {
+    const res  = await fetch(`${API_URL}/scans`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountId, roleName, label: label || `Scan ${accountId}` })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+    const entry = {
+      scanId: data.scanId, accountId, roleName,
+      label: label || `Scan ${accountId}`,
+      status: 'QUEUED', createdAt: data.createdAt,
+    };
+    scanHistory.unshift(entry);
+    saveScanHistory();
+    renderScanList();
+    selectScan(data.scanId);
+
+    document.getElementById('input-account-id').value = '';
+    document.getElementById('input-label').value       = '';
+
+  } catch (err) {
+    showSubmitError(err.message);
+  } finally {
+    btn.disabled    = false;
+    btn.textContent = '▶ Start Scan';
+  }
+}
+
+function showSubmitError(msg) {
+  const el = document.getElementById('submit-error');
+  el.textContent    = msg;
+  el.style.display  = 'block';
+}
+
+// ─────────────────────────────────────────────
+// Scan selection
+// Resets all view state and starts a fresh poll
+// cycle for the chosen scan.
+// ─────────────────────────────────────────────
+function selectScan(scanId) {
+  // Stop any existing poll loop immediately
+  stopPolling();
+
+  selectedScanId    = scanId;
+  selectedPrincipal = null;
+  activeTab         = 'summary';
+  principalFilter   = 'ALL';
+
+  showView('dashboard');
+  renderScanList();
+
+  // If we already have completed data cached, render straight away.
+  // Otherwise do an initial fetch then decide whether to poll.
+  if (scanDataCache[scanId] && isTerminalStatus(scanDataCache[scanId].status)) {
+    showScanContent();
+    renderScan(scanDataCache[scanId]);
+  } else {
+    fetchAndRender(scanId);
+  }
+}
+
+function isTerminalStatus(status) {
+  return status === 'COMPLETED' || status === 'FAILED';
+}
+
+// ─────────────────────────────────────────────
+// Polling control
+// ─────────────────────────────────────────────
+function stopPolling() {
+  if (pollInterval) {
+    clearInterval(pollInterval);
+    pollInterval = null;
+  }
+}
+
+function startPolling(scanId) {
+  // Guard: never start polling if we already have a terminal result
+  if (scanDataCache[scanId] && isTerminalStatus(scanDataCache[scanId].status)) return;
+
+  pollInterval = setInterval(async () => {
+    // If the user has switched away to a different scan, stop silently
+    if (selectedScanId !== scanId) { stopPolling(); return; }
+
+    const scan = await fetchScanFromAPI(scanId);
+    if (!scan) return; // fetch error — will retry next tick
+
+    updateCache(scan);
+    renderScan(scan);
+
+    // Stop polling once we hit a terminal state
+    if (isTerminalStatus(scan.status)) {
+      stopPolling();
+    }
+  }, 4000);
+}
+
+// ─────────────────────────────────────────────
+// Data fetching  (only called by fetchAndRender
+// and the poll loop — never by UI interactions)
+// ─────────────────────────────────────────────
+async function fetchScanFromAPI(scanId) {
+  try {
+    const res  = await fetch(`${API_URL}/scans/${scanId}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  } catch (err) {
+    // Non-fatal: return null so callers can decide what to do
+    console.error('Poll fetch error:', err);
+    return null;
+  }
+}
+
+async function fetchAndRender(scanId) {
+  if (!API_URL) {
+    document.getElementById('empty-state').style.display   = 'flex';
+    document.getElementById('scan-content').style.display  = 'none';
+    return;
+  }
+
+  showScanContent();
+  document.getElementById('scan-content').innerHTML = `
+    <div class="loading-state">
+      <div class="spinner"></div>
+      Loading scan ${scanId.slice(0, 8)}…
+    </div>`;
+
+  const scan = await fetchScanFromAPI(scanId);
+
+  if (!scan) {
+    document.getElementById('scan-content').innerHTML =
+      `<div class="error-box">Failed to load scan. Check your API URL in Setup.</div>`;
+    return;
+  }
+
+  updateCache(scan);
+  renderScan(scan);
+
+  // Only start polling when the scan is still in progress
+  if (!isTerminalStatus(scan.status)) {
+    startPolling(scanId);
+  }
+}
+
+function updateCache(scan) {
+  scanDataCache[scan.scanId] = scan;
+
+  // Keep the sidebar history entry in sync
+  const entry = scanHistory.find(s => s.scanId === scan.scanId);
+  if (entry && entry.status !== scan.status) {
+    entry.status = scan.status;
+    saveScanHistory();
+    renderScanList();
+  }
+}
+
+function showScanContent() {
+  document.getElementById('empty-state').style.display  = 'none';
+  document.getElementById('scan-content').style.display = 'block';
+}
+
+// ─────────────────────────────────────────────
+// UI interactions — read from cache, no fetch
+// ─────────────────────────────────────────────
+function switchTab(tab) {
+  activeTab         = tab;
+  selectedPrincipal = null;
+  rerenderFromCache();
+}
+
+function filterPrincipals(f) {
+  principalFilter   = f;
+  selectedPrincipal = null;
+  rerenderFromCache();
+}
+
+function showPrincipal(arn) {
+  selectedPrincipal = arn;
+  rerenderFromCache();
+}
+
+function closePrincipal() {
+  selectedPrincipal = null;
+  rerenderFromCache();
+}
+
+// Re-render the current scan from cached data without hitting the API
+function rerenderFromCache() {
+  if (!selectedScanId) return;
+  const cached = scanDataCache[selectedScanId];
+  if (cached) {
+    renderScan(cached);
+  }
+}
+
+// ─────────────────────────────────────────────
+// Render scan results  (pure render, no I/O)
+// ─────────────────────────────────────────────
+function renderScan(scan) {
+  const el         = document.getElementById('scan-content');
+  const status     = scan.status;
+  const summary    = scan.summary    || {};
+  const principals = scan.principals || [];
+
+  let html = `
+    <div class="scan-header">
+      <div>
+        <div class="scan-title">${escHtml(scan.label || scan.accountId)}</div>
+        <div class="scan-meta">
+          <span class="meta-item">Account: <span class="meta-value">${escHtml(scan.accountId)}</span></span>
+          <span class="meta-item">Role: <span class="meta-value">${escHtml(scan.roleName || 'ReadOnlyAuditRole')}</span></span>
+          <span class="meta-item">Started: <span class="meta-value">${formatTime(scan.createdAt)}</span></span>
+          ${scan.completedAt ? `<span class="meta-item">Completed: <span class="meta-value">${formatTime(scan.completedAt)}</span></span>` : ''}
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="badge ${status}">
+          <span class="status-dot ${status === 'RUNNING' || status === 'QUEUED' ? 'pulse' : ''}"></span>
+          ${status}
+        </span>
+        ${status === 'COMPLETED' ? `<button class="download-btn" onclick="downloadJSON()">⬇ Download JSON</button>` : ''}
+      </div>
+    </div>`;
+
+  if (status === 'FAILED') {
+    html += `<div class="error-box">Scan failed: ${escHtml(scan.error || 'Unknown error')}</div>`;
+  }
+
+  if (status === 'QUEUED' || status === 'RUNNING') {
+    html += `<div class="loading-state">
+      <div class="spinner"></div>
+      ${status === 'QUEUED' ? 'Waiting in queue…' : 'Scanning IAM resources…'}
+    </div>`;
+    el.innerHTML = html;
+    return;
+  }
+
+  if (status !== 'COMPLETED') {
+    el.innerHTML = html;
+    return;
+  }
+
+  // ── Summary cards ──
+  html += `
+    <div class="section-title">Executive Summary</div>
+    <div class="summary-cards">
+      <div class="summary-card ${summary.overallRisk === 'CRITICAL' ? 'critical' : summary.overallRisk === 'HIGH' ? 'high' : ''}">
+        <div class="card-value ${(summary.overallRisk||'NONE').toLowerCase()}">${summary.totalFindings || 0}</div>
+        <div class="card-label">Total Findings</div>
+      </div>
+      <div class="summary-card critical">
+        <div class="card-value critical">${summary.criticalCount || 0}</div>
+        <div class="card-label">Critical</div>
+      </div>
+      <div class="summary-card high">
+        <div class="card-value high">${summary.highCount || 0}</div>
+        <div class="card-label">High</div>
+      </div>
+      <div class="summary-card medium">
+        <div class="card-value medium">${summary.mediumCount || 0}</div>
+        <div class="card-label">Medium</div>
+      </div>
+      <div class="summary-card">
+        <div class="card-value accent">${summary.escalationPathCount || 0}</div>
+        <div class="card-label">Escalation Paths</div>
+      </div>
+      <div class="summary-card">
+        <div class="card-value muted">${summary.principalCount || 0}</div>
+        <div class="card-label">Principals Scanned</div>
+      </div>
+      <div class="summary-card">
+        <div class="card-value muted">${summary.userCount || 0}</div>
+        <div class="card-label">IAM Users</div>
+      </div>
+      <div class="summary-card">
+        <div class="card-value muted">${summary.roleCount || 0}</div>
+        <div class="card-label">IAM Roles</div>
+      </div>
+    </div>`;
+
+  // ── Tabs ──
+  html += `
+    <div class="tabs" style="margin-top:24px;">
+      <button class="tab ${activeTab==='summary'    ?'active':''}" onclick="switchTab('summary')">Principals</button>
+      <button class="tab ${activeTab==='escalations'?'active':''}" onclick="switchTab('escalations')">Escalation Paths (${summary.escalationPathCount||0})</button>
+    </div>`;
+
+  // ── Principals tab ──
+  if (activeTab === 'summary') {
+    html += `
+      <div class="findings-header">
+        <div class="filter-row">
+          ${['ALL','CRITICAL','HIGH','MEDIUM','LOW','NONE'].map(f => `
+            <button class="filter-btn ${principalFilter===f?'active':''}" onclick="filterPrincipals('${f}')">${f}</button>
+          `).join('')}
+        </div>
+      </div>`;
+
+    const filtered = principals.filter(p =>
+      principalFilter === 'ALL' || (p.severity || 'NONE') === principalFilter
+    );
+
+    if (filtered.length === 0) {
+      html += `<div style="color:var(--muted); font-family:var(--font-mono); font-size:12px; padding:24px 0;">No principals match filter.</div>`;
+    } else {
+      html += `<table class="principal-table">
+        <thead><tr>
+          <th>Principal</th><th>Type</th><th>Risk</th>
+          <th>Findings</th><th>Escalations</th><th>Services</th>
+        </tr></thead>
+        <tbody>`;
+
+      for (const p of filtered) {
+        const sev = p.severity || 'NONE';
+        const pct = Math.min(Math.round(((p.riskScore || 0) / 1000) * 100), 100);
+        html += `
+          <tr class="clickable" onclick="showPrincipal('${escAttr(p.principalArn)}')">
+            <td>
+              <div class="principal-name">${escHtml(p.principalName)}</div>
+              <div class="principal-arn">${escHtml(p.principalArn)}</div>
+            </td>
+            <td><span class="type-badge">${escHtml(p.principalType)}</span></td>
+            <td>
+              <div class="risk-bar">
+                <div class="risk-bar-track">
+                  <div class="risk-bar-fill ${sev}" style="width:${pct}%"></div>
+                </div>
+                <span class="badge ${sev}" style="font-size:10px;">${sev}</span>
+              </div>
+            </td>
+            <td style="font-family:var(--font-mono); font-size:12px;">${p.findingCount || 0}</td>
+            <td style="font-family:var(--font-mono); font-size:12px; color:${(p.escalationCount||0)>0?'var(--critical)':'var(--muted)'};">${p.escalationCount || 0}</td>
+            <td style="font-family:var(--font-mono); font-size:12px;">${p.serviceCount || 0}</td>
+          </tr>`;
+      }
+      html += `</tbody></table>`;
+    }
+
+    // Principal detail panel
+    if (selectedPrincipal) {
+      const p = principals.find(x => x.principalArn === selectedPrincipal);
+      if (p) html += renderPrincipalDetail(p);
+    }
+  }
+
+  // ── Escalation paths tab ──
+  if (activeTab === 'escalations') {
+    const escPaths = summary.escalationPaths || [];
+    if (escPaths.length === 0) {
+      html += `<div style="color:var(--muted); font-family:var(--font-mono); font-size:12px; padding:24px 0;">✅ No privilege escalation paths detected.</div>`;
+    } else {
+      html += `<div class="finding-list">`;
+      for (const e of escPaths) {
+        html += `<div class="escalation-item">
+          <div class="escalation-id">${escHtml(e.techniqueId)}</div>
+          <div class="escalation-name">${escHtml(e.name || e.techniqueId)}</div>
+          <span class="badge ${e.severity||'HIGH'}">${e.severity||'HIGH'}</span>
+        </div>`;
+      }
+      html += `</div>`;
+      html += `<div style="margin-top:12px; font-size:11px; color:var(--muted);">
+        Drill into individual principals above to see which specific accounts are affected.
+      </div>`;
+    }
+  }
+
+  el.innerHTML = html;
+}
+
+function renderPrincipalDetail(p) {
+  const findings  = p.findings  || [];
+  const wildcards = p.wildcardServices || [];
+
+  let html = `
+    <div class="detail-panel">
+      <div class="detail-header">
+        <div>
+          <div class="detail-name">${escHtml(p.principalName)}</div>
+          <div style="font-family:var(--font-mono); font-size:11px; color:var(--muted); margin-top:4px;">${escHtml(p.principalArn)}</div>
+          <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+            <span class="badge ${p.severity||'NONE'}">${p.severity||'NONE'}</span>
+            <span class="type-badge">${p.principalType}</span>
+            ${wildcards.length > 0 ? `<span class="type-badge" style="color:var(--high);">Wildcards: ${wildcards.join(', ')}</span>` : ''}
+          </div>
+        </div>
+        <button class="close-btn" onclick="closePrincipal()">✕</button>
+      </div>`;
+
+  if (findings.length === 0) {
+    html += `<div style="color:var(--muted); font-size:12px; font-family:var(--font-mono);">✅ No findings for this principal.</div>`;
+  } else {
+    const sorted = [...findings].sort((a, b) => {
+      const order = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+      return (order[a.severity] ?? 9) - (order[b.severity] ?? 9);
+    });
+    html += `<div class="finding-list">`;
+    for (const f of sorted) {
+      html += `<div class="finding-item ${f.severity||'LOW'}">
+        <div class="finding-title">
+          <span>${escHtml(f.title)}</span>
+          <span class="badge ${f.severity||'LOW'}">${f.severity||'LOW'}</span>
+        </div>
+        <div class="finding-desc">${escHtml(f.description)}</div>
+        ${f.remediation ? `<div class="finding-remediation">${escHtml(f.remediation)}</div>` : ''}
+      </div>`;
+    }
+    html += `</div>`;
+  }
+
+  html += `</div>`;
+  return html;
+}
+
+// ─────────────────────────────────────────────
+// Scan list rendering
+// ─────────────────────────────────────────────
+function renderScanList() {
+  const el = document.getElementById('scan-list');
+  if (scanHistory.length === 0) {
+    el.innerHTML = `<div style="padding:16px; color:var(--muted); font-size:12px; font-family:var(--font-mono);">No scans yet</div>`;
+    return;
+  }
+  el.innerHTML = scanHistory.map(s => `
+    <div class="scan-item ${s.scanId === selectedScanId ? 'selected' : ''}"
+      onclick="selectScan('${escAttr(s.scanId)}')">
+      <div class="scan-item-header">
+        <span class="scan-item-account">${escHtml(s.accountId)}</span>
+        <span class="badge ${s.status}" style="font-size:9px;">${s.status}</span>
+      </div>
+      <div class="scan-item-label">${escHtml(s.label || s.accountId)}</div>
+      <div class="scan-item-time">${formatTime(s.createdAt)}</div>
+    </div>`).join('');
+}
+
+// ─────────────────────────────────────────────
+// Persistence
+// ─────────────────────────────────────────────
+function saveScanHistory() {
+  scanHistory = scanHistory.slice(0, 50);
+  localStorage.setItem('iam_scanner_history', JSON.stringify(scanHistory));
+}
+
+// ─────────────────────────────────────────────
+// Utilities
+// ─────────────────────────────────────────────
+function downloadJSON() {
+  if (!selectedScanId) return;
+  const data = scanDataCache[selectedScanId];
+  if (!data) return;
+
+  const filename = `iam-scan-${data.accountId}-${data.scanId.slice(0, 8)}.json`;
+  const blob     = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url      = URL.createObjectURL(blob);
+
+  const link      = document.createElement('a');
+  link.href       = url;
+  link.download   = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  // Release the object URL after the download fires
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function escHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function escAttr(str) {
+  return String(str || '').replace(/'/g, "\\'");
+}
+
+function formatTime(iso) {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch { return iso; }
+}
+</script>
+</body>
+</html>
