@@ -620,45 +620,181 @@
 
     <!-- Setup view -->
     <div class="content" id="view-setup" style="display:none;">
-      <div class="config-box">
-        <div class="config-title">⚙️ Scanner Configuration</div>
-        <div class="config-grid">
-          <div class="form-field" style="grid-column: 1 / -1;">
-            <label class="form-label">API Gateway Endpoint</label>
-            <input type="text" class="form-input api-url-input" id="api-url-input"
-              placeholder="https://xxxxxx.execute-api.us-east-1.amazonaws.com/prod"
-              oninput="saveApiUrl(this.value)">
-            <div class="config-note">
-              Enter your deployed API Gateway URL. Get it from CloudFormation outputs after running <code>deploy.sh</code>.
-            </div>
+
+      <!-- ── HERO ── -->
+      <div class="config-box" style="border-color: var(--accent-dim); background: linear-gradient(135deg, #0f1117 0%, #0c1929 100%);">
+        <div style="display:flex; align-items:center; gap:14px; margin-bottom:20px;">
+          <div style="font-size:36px; line-height:1;">🛡️</div>
+          <div>
+            <div style="font-family:var(--font-mono); font-size:16px; font-weight:600; color:var(--accent);">IAM Scanner is ready to use</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;">No account or sign-up required. Just one small one-time step in your AWS account.</div>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap:10px;">
+          <div style="background:rgba(56,189,248,0.06); border:1px solid var(--accent-dim); border-radius:6px; padding:12px;">
+            <div style="font-size:18px; margin-bottom:4px;">⏱️</div>
+            <div style="font-family:var(--font-mono); font-size:13px; font-weight:600; color:var(--text);">~5 minutes</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">to get your first scan</div>
+          </div>
+          <div style="background:rgba(34,197,94,0.06); border:1px solid var(--low-border); border-radius:6px; padding:12px;">
+            <div style="font-size:18px; margin-bottom:4px;">💰</div>
+            <div style="font-family:var(--font-mono); font-size:13px; font-weight:600; color:var(--low);">$0.00</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">completely free, always</div>
+          </div>
+          <div style="background:rgba(239,68,68,0.06); border:1px solid var(--critical-border); border-radius:6px; padding:12px;">
+            <div style="font-size:18px; margin-bottom:4px;">🔒</div>
+            <div style="font-family:var(--font-mono); font-size:13px; font-weight:600; color:var(--critical);">Read-only</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">zero write access, ever</div>
+          </div>
+          <div style="background:rgba(56,189,248,0.06); border:1px solid var(--accent-dim); border-radius:6px; padding:12px;">
+            <div style="font-size:18px; margin-bottom:4px;">🔑</div>
+            <div style="font-family:var(--font-mono); font-size:13px; font-weight:600; color:var(--accent);">No keys stored</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">credentials expire in 1hr</div>
           </div>
         </div>
       </div>
 
+      <!-- ── HOW TO USE ── -->
       <div class="config-box">
-        <div class="config-title">🚀 Deployment Instructions</div>
-        <div class="config-note" style="margin-bottom: 12px;"><strong>Step 1:</strong> Deploy the scanner infrastructure in your scanner AWS account:</div>
-        <div class="code-block">cd infrastructure
-./deploy.sh</div>
-        <div class="config-note" style="margin-top: 16px; margin-bottom: 12px;"><strong>Step 2:</strong> In each account you want to scan, deploy the audit role:</div>
-        <div class="code-block">cd scripts
-./deploy-target-role.sh &lt;YOUR_SCANNER_ACCOUNT_ID&gt;</div>
-        <div class="config-note" style="margin-top: 16px; margin-bottom: 12px;"><strong>Step 3:</strong> Copy the API Gateway URL from CloudFormation outputs into the field above.</div>
-        <div class="config-note" style="margin-top: 16px; margin-bottom: 12px;"><strong>Step 4:</strong> Submit your first scan using the sidebar form!</div>
-      </div>
+        <div class="config-title">🚀 How to scan your AWS account</div>
 
-      <div class="config-box">
-        <div class="config-title">🔒 Security Model</div>
-        <div class="config-note">
-          This scanner uses <strong>STS AssumeRole exclusively</strong> — no access keys are stored anywhere.
-          <br><br>
-          The <code>ReadOnlyAuditRole</code> in your target account has only read permissions and explicitly
-          denies all write operations. Temporary credentials expire after 1 hour.
-          <br><br>
-          The worker Lambda is granted only <code>sts:AssumeRole</code> on roles named
-          <code>ReadOnlyAuditRole</code> across any account — no other permissions to target accounts.
+        <!-- Step 1 -->
+        <div style="display:flex; gap:14px; margin-bottom:24px;">
+          <div style="flex-shrink:0; width:28px; height:28px; background:var(--accent); border-radius:50%; display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-size:13px; font-weight:700; color:#0a0c10;">1</div>
+          <div style="flex:1;">
+            <div style="font-size:13px; font-weight:600; color:var(--text); margin-bottom:6px;">Open the AWS CloudShell in your account</div>
+            <div style="font-size:12px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
+              Log into your <strong style="color:var(--text);">AWS Console</strong>, then click the <strong style="color:var(--text);">CloudShell icon</strong> (looks like <code>&gt;_</code>) in the top navigation bar. This gives you a terminal inside AWS — no installs needed.
+            </div>
+            <div style="background:rgba(56,189,248,0.06); border:1px solid var(--accent-dim); border-radius:6px; padding:10px 14px; font-size:11px; color:var(--accent); display:flex; align-items:center; gap:8px;">
+              <span style="font-size:14px;">💡</span>
+              <span>CloudShell is free and available in every AWS account. Find it at the top of the AWS Console — it looks like <strong>&gt;_</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div style="display:flex; gap:14px; margin-bottom:24px;">
+          <div style="flex-shrink:0; width:28px; height:28px; background:var(--accent); border-radius:50%; display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-size:13px; font-weight:700; color:#0a0c10;">2</div>
+          <div style="flex:1;">
+            <div style="font-size:13px; font-weight:600; color:var(--text); margin-bottom:6px;">Run this single command in CloudShell</div>
+            <div style="font-size:12px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
+              Copy and paste the command below. It creates a <strong style="color:var(--text);">read-only audit role</strong> in your account that allows this scanner to list your IAM resources — and nothing else.
+            </div>
+            <div style="position:relative;">
+              <div class="code-block" id="setup-cmd" style="padding-right:90px; font-size:11px; line-height:1.8;">aws cloudformation deploy \
+  --template-url https://iam-scanner-templates.s3.amazonaws.com/target-role.yaml \
+  --stack-name iam-scanner-audit-role \
+  --parameter-overrides ScannerAccountId=874900081132 \
+  --capabilities CAPABILITY_NAMED_IAM</div>
+              <button onclick="copySetupCmd()" id="copy-btn"
+                style="position:absolute; top:10px; right:10px; background:var(--surface3); border:1px solid var(--border2); color:var(--muted); padding:4px 10px; border-radius:4px; font-family:var(--font-mono); font-size:11px; cursor:pointer; transition:all 0.15s;"
+                onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'"
+                onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--muted)'">
+                Copy
+              </button>
+            </div>
+            <div style="margin-top:10px; background:rgba(34,197,94,0.05); border:1px solid var(--low-border); border-radius:6px; padding:10px 14px; font-size:11px; color:var(--muted); line-height:1.6;">
+              <strong style="color:var(--low);">What this does:</strong> Creates a role called <code>ReadOnlyAuditRole</code> with read-only IAM access. All write operations are explicitly blocked. The role can only be assumed by this scanner — nothing else.
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div style="display:flex; gap:14px; margin-bottom:24px;">
+          <div style="flex-shrink:0; width:28px; height:28px; background:var(--accent); border-radius:50%; display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-size:13px; font-weight:700; color:#0a0c10;">3</div>
+          <div style="flex:1;">
+            <div style="font-size:13px; font-weight:600; color:var(--text); margin-bottom:6px;">Find your AWS Account ID</div>
+            <div style="font-size:12px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
+              Your Account ID is a 12-digit number. Find it in the top-right of the AWS Console (click your username). It looks like: <code style="color:var(--accent);">123456789012</code>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 4 -->
+        <div style="display:flex; gap:14px;">
+          <div style="flex-shrink:0; width:28px; height:28px; background:var(--accent); border-radius:50%; display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-size:13px; font-weight:700; color:#0a0c10;">4</div>
+          <div style="flex:1;">
+            <div style="font-size:13px; font-weight:600; color:var(--text); margin-bottom:6px;">Submit your scan</div>
+            <div style="font-size:12px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
+              Go back to the <strong style="color:var(--text);">Dashboard</strong>, enter your 12-digit Account ID in the form on the left, leave the Role Name as <code>ReadOnlyAuditRole</code>, and click <strong style="color:var(--accent);">▶ Start Scan</strong>. Results appear in 2–5 minutes.
+            </div>
+            <button onclick="showView('dashboard')" style="background:var(--accent); color:#0a0c10; border:none; padding:8px 18px; border-radius:5px; font-family:var(--font-mono); font-size:12px; font-weight:600; cursor:pointer; transition:all 0.15s;" onmouseover="this.style.background='#7dd3fc'" onmouseout="this.style.background='var(--accent)'">
+              ▶ Go to Dashboard
+            </button>
+          </div>
         </div>
       </div>
+
+      <!-- ── SECURITY EXPLAINER ── -->
+      <div class="config-box">
+        <div class="config-title">🔒 What does this scanner access?</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:16px; line-height:1.6;">
+          Many people ask: <em style="color:var(--text);">"Is it safe to give a third-party tool access to my AWS account?"</em> Here is exactly what happens, with nothing hidden.
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px;">
+          <div style="background:rgba(34,197,94,0.05); border:1px solid var(--low-border); border-radius:6px; padding:14px;">
+            <div style="font-family:var(--font-mono); font-size:11px; font-weight:600; color:var(--low); margin-bottom:8px; letter-spacing:0.06em;">✅ WHAT IT CAN DO</div>
+            <div style="font-size:11px; color:var(--muted); line-height:1.8;">
+              • List your IAM users, roles, groups<br>
+              • Read policy documents (who has what access)<br>
+              • Check last-used timestamps per service<br>
+              • Read IAM tags
+            </div>
+          </div>
+          <div style="background:rgba(239,68,68,0.05); border:1px solid var(--critical-border); border-radius:6px; padding:14px;">
+            <div style="font-family:var(--font-mono); font-size:11px; font-weight:600; color:var(--critical); margin-bottom:8px; letter-spacing:0.06em;">🚫 WHAT IT CANNOT DO</div>
+            <div style="font-size:11px; color:var(--muted); line-height:1.8;">
+              • Create, change, or delete anything<br>
+              • Access your S3 buckets, EC2, databases<br>
+              • Read secrets or credentials<br>
+              • Assume any other role in your account
+            </div>
+          </div>
+        </div>
+        <div style="font-size:11px; color:var(--muted); line-height:1.7; padding:10px 14px; background:var(--surface2); border-radius:6px; border:1px solid var(--border2);">
+          The scanner uses <strong style="color:var(--text);">temporary credentials only</strong> — they last 1 hour and expire automatically. No passwords, access keys, or secrets are ever stored. You can delete the <code>ReadOnlyAuditRole</code> from your account at any time to permanently revoke access.
+        </div>
+      </div>
+
+      <!-- ── ADVANCED (COLLAPSED) ── -->
+      <div class="config-box">
+        <div style="display:flex; align-items:center; justify-content:space-between; cursor:pointer;" onclick="toggleAdvanced()">
+          <div class="config-title" style="margin-bottom:0;">⚙️ Advanced — Self-Host Your Own Instance</div>
+          <span id="advanced-chevron" style="font-family:var(--font-mono); font-size:13px; color:var(--muted); transition:transform 0.2s;">▼</span>
+        </div>
+        <div style="font-size:11px; color:var(--muted); margin-top:6px;">For developers who want to deploy their own private scanner infrastructure.</div>
+
+        <div id="advanced-content" style="display:none; margin-top:20px; border-top:1px solid var(--border); padding-top:20px;">
+
+          <div style="font-size:12px; color:var(--muted); margin-bottom:16px; line-height:1.6;">
+            Self-hosting gives you full control: your own API, your own data, your own AWS account. Requires AWS CLI, Python 3.11+, SAM CLI, and Node.js 18+.
+          </div>
+
+          <div style="font-family:var(--font-mono); font-size:11px; font-weight:600; color:var(--accent); margin-bottom:6px; letter-spacing:0.06em;">STEP 1 — Deploy the scanner platform</div>
+          <div class="code-block" style="margin-bottom:16px;">cd infrastructure
+./deploy.sh</div>
+
+          <div style="font-family:var(--font-mono); font-size:11px; font-weight:600; color:var(--accent); margin-bottom:6px; letter-spacing:0.06em;">STEP 2 — Deploy audit role in each target account</div>
+          <div class="code-block" style="margin-bottom:16px;">cd scripts
+./deploy-target-role.sh &lt;YOUR_SCANNER_ACCOUNT_ID&gt;</div>
+
+          <div style="font-family:var(--font-mono); font-size:11px; font-weight:600; color:var(--accent); margin-bottom:6px; letter-spacing:0.06em;">STEP 3 — Deploy the frontend</div>
+          <div class="code-block" style="margin-bottom:16px;">cd frontend
+./deploy-frontend.sh &lt;S3_BUCKET_NAME&gt; &lt;API_GATEWAY_URL&gt;</div>
+
+          <div style="font-family:var(--font-mono); font-size:11px; font-weight:600; color:var(--accent); margin-bottom:6px; letter-spacing:0.06em;">STEP 4 — Update your API endpoint</div>
+          <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">Replace the API URL below with your own deployed API Gateway endpoint.</div>
+          <div class="form-field">
+            <label class="form-label">API Gateway Endpoint</label>
+            <input type="text" class="form-input api-url-input" id="api-url-input"
+              placeholder="https://xxxxxx.execute-api.us-east-1.amazonaws.com/prod"
+              oninput="saveApiUrl(this.value)">
+            <div class="config-note">Leave this blank to use the default hosted instance.</div>
+          </div>
+        </div>
+      </div>
+
     </div>
   </main>
 </div>
@@ -667,7 +803,7 @@
 // ─────────────────────────────────────────────
 // State
 // ─────────────────────────────────────────────
-let API_URL      = localStorage.getItem('iam_scanner_api_url') || '';
+let API_URL      = localStorage.getItem('iam_scanner_api_url') || 'https://YOUR_API_GATEWAY_URL.execute-api.ap-south-1.amazonaws.com/prod';
 let scanHistory  = JSON.parse(localStorage.getItem('iam_scanner_history') || '[]');
 let selectedScanId   = null;
 let activeTab        = 'summary';
@@ -1171,6 +1307,43 @@ function renderScanList() {
 function saveScanHistory() {
   scanHistory = scanHistory.slice(0, 50);
   localStorage.setItem('iam_scanner_history', JSON.stringify(scanHistory));
+}
+
+// ─────────────────────────────────────────────
+// Setup page helpers
+// ─────────────────────────────────────────────
+function toggleAdvanced() {
+  const content  = document.getElementById('advanced-content');
+  const chevron  = document.getElementById('advanced-chevron');
+  const open     = content.style.display === 'none';
+  content.style.display   = open ? 'block' : 'none';
+  chevron.style.transform = open ? 'rotate(180deg)' : 'rotate(0deg)';
+  // Populate the API URL field when the section opens
+  if (open) {
+    const input = document.getElementById('api-url-input');
+    if (input) input.value = localStorage.getItem('iam_scanner_api_url') || '';
+  }
+}
+
+function copySetupCmd() {
+  const text = document.getElementById('setup-cmd').innerText;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copy-btn');
+    const orig = btn.textContent;
+    btn.textContent = '✓ Copied';
+    btn.style.color = 'var(--low)';
+    btn.style.borderColor = 'var(--low-border)';
+    setTimeout(() => {
+      btn.textContent = orig;
+      btn.style.color = '';
+      btn.style.borderColor = '';
+    }, 2000);
+  }).catch(() => {
+    // Fallback for browsers that block clipboard
+    const btn = document.getElementById('copy-btn');
+    btn.textContent = 'Select manually';
+    setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+  });
 }
 
 // ─────────────────────────────────────────────
