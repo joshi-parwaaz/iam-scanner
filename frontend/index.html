@@ -1106,11 +1106,11 @@
               </div>
               <div style="position:relative;">
                 <div class="code-block" id="setup-cmd" style="padding-right:90px; font-size:11px; line-height:1.8;">
-                  aws cloudformation create-stack \
-                  --template-url https://iam-scanner-templates-874900081132.s3.amazonaws.com/target-role-template.yaml \
-                  --stack-name iam-scanner-audit-role \
-                  --parameters ParameterKey=ScannerAccountId,ParameterValue=&lt;YOUR_ACCOUNT_ID&gt; \
-                  --capabilities CAPABILITY_NAMED_IAM</div>
+aws cloudformation create-stack \
+  --template-url https://iam-scanner-templates-874900081132.s3.amazonaws.com/target-role-template.yaml \
+  --stack-name iam-scanner-audit-role \
+  --parameters ParameterKey=ScannerAccountId,ParameterValue=&lt;YOUR_ACCOUNT_ID&gt; \
+  --capabilities CAPABILITY_NAMED_IAM</div>
                 <div style="margin-top:8px; font-size:11px; color:var(--muted);">
                   Replace &lt;YOUR_ACCOUNT_ID&gt; with your AWS account ID (run: aws sts get-caller-identity --query Account --output text)
                 </div>
@@ -1789,23 +1789,12 @@
     }
 
     function copySetupCmd() {
-      const text = document.getElementById('setup-cmd').innerText;
+      const text = document.getElementById("setup-cmd").innerText;
+
       navigator.clipboard.writeText(text).then(() => {
-        const btn = document.getElementById('copy-btn');
-        const orig = btn.textContent;
-        btn.textContent = '✓ Copied';
-        btn.style.color = 'var(--low)';
-        btn.style.borderColor = 'var(--low-border)';
-        setTimeout(() => {
-          btn.textContent = orig;
-          btn.style.color = '';
-          btn.style.borderColor = '';
-        }, 2000);
-      }).catch(() => {
-        // Fallback for browsers that block clipboard
-        const btn = document.getElementById('copy-btn');
-        btn.textContent = 'Select manually';
-        setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+      const btn = document.getElementById("copy-btn");
+      btn.innerText = "Copied!";
+      setTimeout(() => btn.innerText = "Copy", 1500);
       });
     }
 
