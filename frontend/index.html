@@ -1266,7 +1266,7 @@ aws cloudformation create-stack \
     // ─────────────────────────────────────────────
     // State
     // ─────────────────────────────────────────────
-    let API_URL = localStorage.getItem('iam_scanner_api_url') || 'https://YOUR_API_GATEWAY_URL.execute-api.ap-south-1.amazonaws.com/prod';
+    let API_URL = localStorage.getItem('iam_scanner_api_url') || 'https://nmmvwvzsuk.execute-api.ap-south-1.amazonaws.com/prod';
     let scanHistory = JSON.parse(localStorage.getItem('iam_scanner_history') || '[]');
     let selectedScanId = null;
     let activeTab = 'summary';
