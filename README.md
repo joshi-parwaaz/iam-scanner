@@ -48,12 +48,13 @@ Or download and run locally:
 curl -O https://raw.githubusercontent.com/YOUR_USERNAME/aws-iam-scanner/main/scripts/target-role-template.yaml
 
 # Deploy it into the account you want to scan
-aws cloudformation deploy \
-  --template-file target-role-template.yaml \
+aws cloudformation create-stack \
+  --template-url https://iam-scanner-templates-874900081132.s3.amazonaws.com/target-role-template.yaml \
   --stack-name iam-scanner-audit-role \
-  --parameter-overrides ScannerAccountId=874900081132 \
+  --parameters ParameterKey=ScannerAccountId,ParameterValue=<YOUR_ACCOUNT_ID> \
   --capabilities CAPABILITY_NAMED_IAM
 ```
+Replace <YOUR_ACCOUNT_ID> with your AWS account ID (run: aws sts get-caller-identity --query Account --output text)
 
 This creates a `ReadOnlyAuditRole` with:
 - `SecurityAudit` + `ReadOnlyAccess` AWS managed policies
